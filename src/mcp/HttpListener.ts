@@ -198,14 +198,14 @@ export class HttpListener {
       // for v0.9.0 (localhost-only per D4).
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
         'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       });
       res.end();
       return;
     }
-    if (req.method !== 'POST') {
-      this.writeJson(res, 405, { error: 'method not allowed; use POST' });
+    if (req.method !== 'POST' && req.method !== 'GET') {
+      this.writeJson(res, 405, { error: 'method not allowed; use POST or GET' });
       return;
     }
 
@@ -248,24 +248,26 @@ export class HttpListener {
       auth = { tokenName: '', scope: 'delete' };
     }
 
-    // Body.
-    let bodyText: string;
-    try {
-      bodyText = await readBody(req);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.writeJson(res, 413, { error: msg });
-      return;
-    }
-
-    let body: unknown = bodyText;
-    const contentType = req.headers['content-type'] ?? '';
-    if (contentType.includes('application/json') && bodyText.length > 0) {
+    // Body — GET requests carry no body; POST reads + parses JSON.
+    let body: unknown = null;
+    if (req.method === 'POST') {
+      let bodyText: string;
       try {
-        body = JSON.parse(bodyText);
-      } catch {
-        this.writeJson(res, 400, { error: 'invalid JSON body' });
+        bodyText = await readBody(req);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.writeJson(res, 413, { error: msg });
         return;
+      }
+      body = bodyText;
+      const contentType = req.headers['content-type'] ?? '';
+      if (contentType.includes('application/json') && bodyText.length > 0) {
+        try {
+          body = JSON.parse(bodyText);
+        } catch {
+          this.writeJson(res, 400, { error: 'invalid JSON body' });
+          return;
+        }
       }
     }
 

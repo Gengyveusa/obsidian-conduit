@@ -77,6 +77,32 @@ export interface McpServerDeps {
   listener?: HttpListener;
   /** Test-injectable clock for the rate limiter; epoch ms. */
   clock?: () => number;
+  /**
+   * v2.0.1 — model-agnostic context endpoint. When supplied, the
+   * bridge serves `GET /v1/context` returning the assembled system
+   * prompt parts (constitution, Hangar voice, memory cascade) as JSON.
+   * Any bearer-token-authenticated client can consume this to inject
+   * the operator's vault context into its own LLM pipeline, regardless
+   * of provider.
+   *
+   * The callback is responsible for resolving the memory cascade at
+   * call time (same freshness semantics as the in-app agent). Thrown
+   * errors are caught and returned as 500s.
+   */
+  contextProvider?: () => Promise<ContextResponse>;
+}
+
+/**
+ * v2.0.1 — shape of the `/v1/context` response. Consumers slot these
+ * blocks into their own system prompt. The `tools` array lets the
+ * consumer see what Sagittarius tools exist (for documentation or
+ * prompt-stuffing) without actually calling them.
+ */
+export interface ContextResponse {
+  constitution: string;
+  hangarVoice: string;
+  memory: string | null;
+  tools: Array<{ name: string; description: string }>;
 }
 
 export class McpServer {
@@ -169,7 +195,26 @@ export class McpServer {
    * transport is healthy but the payload may carry an error).
    */
   private makeHandler(): HttpHandler {
-    return async (_req, body, auth): Promise<HandlerResult> => {
+    return async (req, body, auth): Promise<HandlerResult> => {
+      // v2.0.1 — route GET /v1/context to the context provider when
+      // configured. Any authenticated token (regardless of scope) can
+      // read context — it's read-only vault metadata, same as the
+      // existing read tools.
+      if (
+        req.method === 'GET' &&
+        req.url?.startsWith('/v1/context') &&
+        this.deps.contextProvider !== undefined
+      ) {
+        try {
+          const ctx = await this.deps.contextProvider();
+          return { status: 200, body: ctx };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          this.logger.warn(`/v1/context failed: ${msg}`);
+          return { status: 500, body: { error: msg } };
+        }
+      }
+
       // v1.4.2 (ADR-032): pass the auth context to the handler so it
       // can filter tools/list and gate tools/call per scope.
       const jsonRpcResponse = await this.mcpHandler.handle(body, {

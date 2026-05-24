@@ -82,7 +82,7 @@ describe('McpServer (v0.9.0 PR 3 — MCP handler wired)', () => {
     await server.stop();
   });
 
-  it('rejects authenticated GET with 405 (POST/OPTIONS only)', async () => {
+  it('authenticated GET reaches the handler (v2.0.1 — context endpoint)', async () => {
     const server = await makeServer();
     await server.start();
     const port = server.boundPort();
@@ -90,7 +90,7 @@ describe('McpServer (v0.9.0 PR 3 — MCP handler wired)', () => {
       method: 'GET',
       headers: { Authorization: `Bearer ${SAMPLE_TOKEN}` },
     });
-    expect(res.status).toBe(405);
+    expect(res.status).toBe(200);
     await server.stop();
   });
 
@@ -112,6 +112,87 @@ describe('McpServer (v0.9.0 PR 3 — MCP handler wired)', () => {
     });
     await server.start();
     expect(server.boundPort()).toBe(injected.boundPort());
+    await server.stop();
+  });
+
+  it('GET /v1/context returns the context payload (v2.0.1)', async () => {
+    const tokenHash = await hashToken(SAMPLE_TOKEN);
+    const server = new McpServer({
+      tokenHash,
+      port: 0,
+      allowedClients: [],
+      toolRegistry: new ToolRegistry(),
+      pluginVersion: '2.0.1-test',
+      logger: { warn: () => {}, info: () => {} },
+      contextProvider: () => Promise.resolve({
+        constitution: 'THAD MAN',
+        hangarVoice: 'HANGAR',
+        memory: 'memory cascade text',
+        tools: [{ name: 'read_note', description: 'Read a note.' }],
+      }),
+    });
+    await server.start();
+    const port = server.boundPort();
+    const res = await fetch(`http://127.0.0.1:${port}/v1/context`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${SAMPLE_TOKEN}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body).toEqual({
+      constitution: 'THAD MAN',
+      hangarVoice: 'HANGAR',
+      memory: 'memory cascade text',
+      tools: [{ name: 'read_note', description: 'Read a note.' }],
+    });
+    await server.stop();
+  });
+
+  it('GET /v1/context returns 500 when the provider throws', async () => {
+    const tokenHash = await hashToken(SAMPLE_TOKEN);
+    const server = new McpServer({
+      tokenHash,
+      port: 0,
+      allowedClients: [],
+      toolRegistry: new ToolRegistry(),
+      pluginVersion: '2.0.1-test',
+      logger: { warn: () => {}, info: () => {} },
+      contextProvider: () => Promise.reject(new Error('CLAUDE.md missing')),
+    });
+    await server.start();
+    const port = server.boundPort();
+    const res = await fetch(`http://127.0.0.1:${port}/v1/context`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${SAMPLE_TOKEN}` },
+    });
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain('CLAUDE.md missing');
+    await server.stop();
+  });
+
+  it('GET /v1/context requires auth (401 without token)', async () => {
+    const tokenHash = await hashToken(SAMPLE_TOKEN);
+    const server = new McpServer({
+      tokenHash,
+      port: 0,
+      allowedClients: [],
+      toolRegistry: new ToolRegistry(),
+      pluginVersion: '2.0.1-test',
+      logger: { warn: () => {}, info: () => {} },
+      contextProvider: () => Promise.resolve({
+        constitution: '',
+        hangarVoice: '',
+        memory: null,
+        tools: [],
+      }),
+    });
+    await server.start();
+    const port = server.boundPort();
+    const res = await fetch(`http://127.0.0.1:${port}/v1/context`, {
+      method: 'GET',
+    });
+    expect(res.status).toBe(401);
     await server.stop();
   });
 });
