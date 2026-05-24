@@ -1,0 +1,25 @@
+{
+  "name": "qds-anchor-extractor",
+  "version": "0.1.0",
+  "description": "QDS pipeline stage 1: Essay → Anchor[] extraction via Anthropic API. Zod-validated, content-hash cached.",
+  "type": "module",
+  "scripts": {
+    "extract": "tsx bin/extract.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.95.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "tsx": "^4.22.3",
+    "typescript": "5.9.3",
+    "vitest": "^2.1.9",
+    "@types/node": "^22.19.17"
+  }
+}
