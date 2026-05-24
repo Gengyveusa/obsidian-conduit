@@ -693,6 +693,36 @@ export default class SagittariusPlugin extends Plugin {
         mcpWriteRateLimitPerHour: this.settings.mcpWriteRateLimitPerHour,
         mcpWriteQueueTimeoutMs: this.settings.mcpWriteQueueTimeoutMs,
       }),
+      // v2.0.1 — model-agnostic context endpoint. Any authenticated
+      // MCP client can GET /v1/context to receive the operator's
+      // constitution, Hangar voice, memory cascade, and tool list as
+      // plain JSON — ready to inject into any LLM provider's system
+      // prompt.
+      contextProvider: async () => {
+        const adapter = new VaultAdapterImpl(this.app);
+        const parts = await loadSystemPromptParts(adapter, {
+          constitutionPath: CONSTITUTION_PATH,
+          hangarVoicePath: HANGAR_VOICE_PATH,
+        });
+        let memory: string | null = null;
+        if (this.memoryProvider !== null) {
+          try {
+            memory = await this.memoryProvider.collect();
+          } catch {
+            // Degrade to no memory rather than failing the endpoint.
+          }
+        }
+        const tools = bundle.deps.tools.schemas().map((s) => ({
+          name: s.name,
+          description: s.description,
+        }));
+        return {
+          constitution: parts.constitution,
+          hangarVoice: parts.hangarVoice,
+          memory,
+          tools,
+        };
+      },
     });
     try {
       await server.start();

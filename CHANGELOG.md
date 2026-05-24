@@ -4,6 +4,15 @@ Versioning is semver-ish: minor bumps signal new user-facing capability,
 patch bumps are polish + bug fixes within a phase. Each phase has a plan
 ADR (numbered) and a close ADR (retrospective) — see `docs/`.
 
+## [2.0.1] — 2026-05-24 (model-agnostic context endpoint)
+
+- **`GET /v1/context`** — new HTTP endpoint on the MCP bridge per operator request. Any authenticated bearer-token client can fetch the operator's assembled system prompt context as plain JSON: `{ constitution, hangarVoice, memory, tools }`. Enables non-Claude AI systems (GPT, Gemini, local models, custom pipelines) to consume the vault's THAD_MAN.md constitution, Hangar voice, CLAUDE.md memory cascade, and available tool list — without going through the Anthropic SDK chat loop.
+- Auth reuses the existing MCP token model (ADR-032). Any scope (`read` / `write` / `delete`) can read context — it's read-only vault metadata.
+- `HttpListener` now accepts GET requests alongside POST (previously 405'd). Other methods still rejected.
+- Memory cascade resolved fresh on each request (same `LiveMemoryProvider.collect()` path as the in-app agent). Provider errors degrade to `memory: null` rather than failing the endpoint.
+- The `tools` array surfaces tool names + descriptions so consumers can document or prompt-stuff them without calling `tools/list`.
+- Tests: +4 (1247 total). New surface: context endpoint happy path, error path (500), auth-required (401), GET acceptance in HttpListener.
+
 ## [2.0.0] — 2026-05-18 (Phase 16 session 3 / MVP complete — time-travel GC + integration tests + perf smoke — ADR-037)
 
 **Major bump.** Phase 16 closes the ADR-031 roadmap. Five "holy-shit moves" (12 → 16) shipped in 4 days; Phase 16 is the v2.0 architectural pivot per ADR-031 D1.

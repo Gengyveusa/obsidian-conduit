@@ -123,11 +123,22 @@ describe('HttpListener', () => {
     await listener.stop();
   });
 
-  it('rejects non-POST methods (405)', async () => {
+  it('accepts authenticated GET requests (v2.0.1 — context endpoint)', async () => {
     const hash = await hashToken(SAMPLE_TOKEN);
     const listener = await makeBound(hash);
     const res = await fetchListener(listener, {
       method: 'GET',
+      token: SAMPLE_TOKEN,
+    });
+    expect(res.status).toBe(200);
+    await listener.stop();
+  });
+
+  it('rejects non-POST/GET methods (405)', async () => {
+    const hash = await hashToken(SAMPLE_TOKEN);
+    const listener = await makeBound(hash);
+    const res = await fetchListener(listener, {
+      method: 'DELETE',
       token: SAMPLE_TOKEN,
     });
     expect(res.status).toBe(405);
