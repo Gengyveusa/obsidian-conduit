@@ -28,6 +28,9 @@ data.json
 .env
 .env.*
 
+# QDS cache (API response cache — never commit)
+.cache/anchors/*.json
+
 # Test fixtures' generated artifacts
 test/fixtures/**/.obsidian/
 test/fixtures/**/index.sqlite

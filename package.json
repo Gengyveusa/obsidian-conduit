@@ -14,7 +14,8 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "typecheck": "tsc --noEmit",
     "version-bump": "node scripts/version-bump.mjs",
-    "release": "npm run build && npm run test && npm run version-bump"
+    "release": "npm run build && npm run test && npm run version-bump",
+    "extract": "npx tsx bin/extract.ts"
   },
   "keywords": [
     "obsidian-md",
