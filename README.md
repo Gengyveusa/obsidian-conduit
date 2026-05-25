@@ -1,18 +1,19 @@
-# Sagittarius — Claude Conduit
+# Sagittarius — Obsidian Conduit
 
-Native Obsidian plugin for Claude. Chat with your vault, draft cited notes, and let Claude propose edits — but every byte hits disk only after a diff card you reviewed. Your vault stays yours.
+Native Obsidian plugin that makes your vault available to any LLM — Claude, GPT, Gemini, local models, or any MCP client. Chat with your vault, draft cited notes, let an agent propose edits — but every byte hits disk only after a diff card you reviewed. Your vault stays yours.
 
-> **v1.3.0** — chat + retrieval, diff-first writes, auto-organization, curator, MCP bridge to Claude Desktop, generative drafting with quarantine, and a CLAUDE.md memory cascade. 1027 tests. Desktop-only.
+> **v2.0.1** — model-agnostic context endpoint, time-travel queries, negotiation mode, daily briefing, conversational notes, reverse-memory journal, diff-first writes, generative drafting with quarantine, CLAUDE.md memory cascade, MCP bridge. 1247 tests. Desktop-only.
 
 ![Sagittarius chat panel screenshot — placeholder](docs/screenshots/chat-panel.png)
 
 ## What it does
 
 - **Chat with your vault, grounded in your own notes.** Semantic retrieval cites the chunks it used. Two modes: **Chat** (cite when relevant) and **Vault QA** (must cite).
-- **Edit your vault — but only through a diff card.** Claude proposes; you review the unified diff; you accept or reject. Every write is reversible via the transaction log.
+- **Edit your vault — but only through a diff card.** The agent proposes; you review the unified diff; you accept or reject. Every write is reversible via the transaction log.
 - **Draft cited markdown notes** on any topic. Drafts land in `_drafts/` quarantine with `[[note-path]]` inline citations + `cited_chunks: [...]` frontmatter. Promote with one command.
 - **Memory via `CLAUDE.md`.** Drop a `CLAUDE.md` at the vault root or inside any folder; Sagittarius loads the matching cascade into the system prompt every chat turn.
-- **MCP bridge.** Use Claude Desktop (or any MCP client) to read your vault from outside Obsidian. Write proposals queue inside Obsidian for your approval, with OS notifications.
+- **MCP bridge — any LLM client.** Use Claude Desktop, Cursor, GPT-based tools, Perplexity, or any MCP client to read your vault from outside Obsidian. Write proposals queue inside Obsidian for your approval, with OS notifications.
+- **Model-agnostic `GET /v1/context`.** Any authenticated client can fetch the assembled system-prompt context (`THAD_MAN.md` constitution, Hangar voice, `CLAUDE.md` memory cascade, tool list) as plain JSON — no Anthropic SDK required. Plug GPT, Gemini, or local LLMs into your vault.
 - **Auto-organize the inbox.** Auto-route new notes to the right folder; auto-maintain MOC links.
 - **Curator.** A scheduled hygiene pass surfaces broken links, orphans, stale notes, schema violations, duplicate candidates, and tag-casing drift.
 - **Activity stream.** Every event (chat turn, write, suggestion, MCP call) lands in a side panel for review.
@@ -30,7 +31,7 @@ Sagittarius is not yet in the Obsidian community plugin registry (planned for af
 
 1. Install BRAT from Settings → Community Plugins.
 2. Open BRAT settings → **Add Beta Plugin** → enter `gengyveusa/obsidian-claude-conduit`.
-3. Enable "Sagittarius — Claude Conduit" under Settings → Community Plugins.
+3. Enable "Sagittarius — Obsidian Conduit" under Settings → Community Plugins.
 
 Sagittarius is **desktop-only** (`isDesktopOnly: true` per ADR-007); it will not appear on iOS or Android.
 
@@ -42,7 +43,7 @@ Drop `main.js`, `manifest.json`, and `styles.css` from the latest [release](http
 
 ## Setup
 
-1. **Anthropic API key** — get one at [console.anthropic.com](https://console.anthropic.com). Settings → **Sagittarius — Claude Conduit** → paste into *Anthropic API key*.
+1. **Anthropic API key** *(optional — required only for in-app chat/drafting)* — get one at [console.anthropic.com](https://console.anthropic.com). Settings → **Sagittarius — Obsidian Conduit** → paste into *Anthropic API key*. The MCP bridge and `/v1/context` endpoint work without it: any external LLM client can drive the vault using its own provider.
 2. **HuggingFace API key** *(optional but strongly recommended)* — required for semantic search and Vault QA mode. Free read-token at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens). Without it, Sagittarius works in chat-mode only with the 4 non-search vault tools.
 3. **Pick your default + fallback model.** Sonnet 4.6 is the recommended default; Opus 4.7 is the fallback on overload. Drafting defaults to Opus 4.7.
 4. **Set daily caps.** Defaults: 200K tokens / $10 / day, midnight reset in `America/Los_Angeles`. Adjust to taste.
@@ -67,13 +68,13 @@ All accessible via Cmd+P (no default hotkeys — bind your own in Settings → H
 | **Open drafts panel** | Side panel listing every file under `_drafts/` |
 | **Open suggestions panel** | Curator + organization-engine proposals |
 | **Open activity stream** | Event log with filtering |
-| **Open external proposals panel** | Writes pending from Claude Desktop / MCP clients |
+| **Open external proposals panel** | Writes pending from any MCP client (Claude Desktop, Cursor, GPT tools, etc.) |
 | **Run curator** | Scheduled hygiene pass on demand |
 | **Organize inbox now** | Auto-route inbox notes |
 | **Build / Rebuild retrieval index** | Index your vault for semantic search |
 | **Undo last write transaction** | Reverse the most recent diff-card write |
 | **System check** | Live-stack health: API key, index, MCP server, retrieval status |
-| **Test MCP connection** | Verify the MCP server is reachable from Claude Desktop |
+| **Test MCP connection** | Verify the MCP server is reachable from your MCP client |
 | **Run diagnostics** | Detailed plugin state report |
 
 ---
@@ -99,13 +100,42 @@ To update memory, ask Sagittarius. It proposes via `append_to_note` / `patch_not
 
 ---
 
-## MCP bridge (Claude Desktop integration)
+## MCP bridge (any LLM client)
 
-When MCP is enabled in settings, Sagittarius runs an MCP server that Claude Desktop can connect to:
+When MCP is enabled in settings, Sagittarius runs an MCP server + HTTP bridge that **any** MCP-aware client can connect to — Claude Desktop, Cursor, ChatGPT-based tools, Perplexity, or custom pipelines. Per-client named token slots (ADR-032) give each integration its own scope (`read` / `write` / `delete`) and independent revocation.
+
+### `GET /v1/context` — model-agnostic context
+
+Any authenticated bearer-token client can fetch the assembled vault context as JSON:
+
+```
+GET http://localhost:<port>/v1/context
+Authorization: Bearer <token>
+```
+
+Response:
+
+```json
+{
+  "constitution": "<THAD_MAN.md content>",
+  "hangarVoice": "<concierge.md content>",
+  "memory": "<CLAUDE.md cascade + journal entries, or null>",
+  "tools": [
+    { "name": "read_note", "description": "..." },
+    ...
+  ]
+}
+```
+
+This lets GPT, Gemini, local LLMs, or any custom pipeline consume the vault context without going through the Anthropic SDK chat loop.
+
+### MCP JSON-RPC
+
+For full tool execution (search, read, write, delete), point your client at the same localhost endpoint via MCP HTTP transport:
 
 1. **Settings → MCP bridge** → enable. Note the URL + token.
-2. In Claude Desktop's `claude_desktop_config.json`, add Sagittarius as an MCP server (HTTP transport with the token).
-3. Claude Desktop now sees your vault. **5 read tools always exposed.** Toggle "Allow MCP write tools" to expose 9 write tools (still gated by the diff card on the Obsidian side); toggle "Allow MCP delete" for `delete_note`.
+2. In your client's MCP config (e.g. `claude_desktop_config.json` for Claude Desktop, `mcp.json` for Cursor), add Sagittarius as an MCP server with HTTP transport + the bearer token.
+3. Your client now sees your vault. **5 read tools always exposed.** Toggle "Allow MCP write tools" to expose 9 write tools (still gated by the diff card on the Obsidian side); toggle "Allow MCP delete" for `delete_note`.
 
 Write proposals from outside Obsidian queue in the **External proposals** side panel and fire an OS notification. Click the notification to focus Obsidian and approve.
 
@@ -197,7 +227,7 @@ Browse the full ADR set under [`docs/`](docs/). The build process (ADR-010) mean
 
 ## Support
 
-If Sagittarius earns its keep in your workflow, [GitHub Sponsors](https://github.com/sponsors/gengyveusa) is the way to say thanks. Plugin development is volunteered; Anthropic API costs are still on you.
+If Sagittarius earns its keep in your workflow, [GitHub Sponsors](https://github.com/sponsors/gengyveusa) is the way to say thanks. Plugin development is volunteered; LLM API costs are still on you.
 
 ## License
 
